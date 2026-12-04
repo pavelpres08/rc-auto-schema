@@ -29,7 +29,7 @@
  @media (max-width:899px){ #ui{top:56px;max-width:230px;font-size:12px} #ui>div:first-of-type{display:none} #schBar{display:none} #chat{max-height:62%} }
  #pins3d{position:absolute;left:0;top:0;width:0;height:0;z-index:4}
  #pins3d .pin{display:none}
- #chat{position:fixed;right:10px;bottom:10px;z-index:20;width:330px;max-width:calc(100% - 20px);max-height:72%;display:flex;flex-direction:column;background:#fff;color:#111;
+ #chat{position:fixed;left:50%;transform:translateX(-50%);bottom:10px;z-index:20;width:390px;max-width:calc(100% - 20px);max-height:72%;display:flex;flex-direction:column;background:#fff;color:#111;
    border:1px solid #c9d2dc;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.25);font-size:13px;cursor:default;z-index:6}
  #chatHead{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#1d3557;color:#fff;border-radius:11px;cursor:pointer;user-select:none}
  #chat.open #chatHead{border-radius:11px 11px 0 0}
@@ -37,7 +37,12 @@
  #chatBody{display:none;flex-direction:column;min-height:0}#chat.open #chatBody{display:flex}
  #chatMode{font-size:11.5px;padding:4px 10px;background:#fff7d6;color:#6b5400;border-bottom:1px solid #eee}
  #chatList{overflow-y:auto;padding:6px 10px;flex:1;min-height:60px}
- .msg{margin:6px 0;padding:6px 8px;border-radius:8px;background:#f1f4f8}.msg.ok{opacity:.55}.msg.hi{outline:2px solid #ffd60a}
+ .msg{margin:6px 0;padding:6px 8px;border-radius:8px;background:#f1f4f8}
+ .msg.mistr{background:#fff1d6;margin-right:34px;border-left:3px solid #e09f1f}.msg.pavel{background:#e3efff;margin-left:34px;border-left:3px solid #2a7de1}
+ #kdo{display:flex;gap:6px;align-items:center}#kdo span{font-size:12px;color:#555}
+ #kdo button{flex:1;border:2px solid #c9d2dc;background:#fff;color:#111;font-weight:600}
+ #kdo button[data-kdo="Mistr"].on{border-color:#e09f1f;background:#fff1d6}#kdo button[data-kdo="Pavel"].on{border-color:#2a7de1;background:#e3efff}
+ #chatText:disabled{background:#f3f4f6}.msg.ok{opacity:.55}.msg.hi{outline:2px solid #ffd60a}
  .msg .h{font-size:11.5px;color:#555;display:flex;gap:6px;align-items:center}.msg .h b{color:#111}
  .msg .t{white-space:pre-wrap;word-wrap:break-word;margin-top:2px}
  .tag{background:#e63946;color:#fff;border-radius:8px;padding:0 6px;font-size:11px;cursor:pointer}.msg.ok .tag{background:#8a939e}
@@ -2183,7 +2188,7 @@
 <div id="pins3d"></div>
 <div id="chat"><div id="chatHead"><span>💬</span><b>Připomínky</b><span id="chatBadge"></span><span id="chatArrow">▴</span></div>
 <div id="chatBody"><div id="chatMode"></div><div id="chatList"></div>
-<div id="chatForm"><input id="chatName" maxlength="60" placeholder="Vaše jméno">
+<div id="chatForm"><div id="kdo"><span>Kdo píše:</span><button data-kdo="Mistr">Mistr</button><button data-kdo="Pavel">Pavel</button></div>
 <div id="pinChip">📍 <span></span><a title="zrušit připnutí">✕</a></div>
 <textarea id="chatText" maxlength="2000" placeholder="Napište připomínku nebo dotaz… (Ctrl/⌘ + Enter = odeslat)"></textarea>
 <div class="row"><button id="btnPin" title="Pak klikněte na místo v 3D modelu nebo ve schématu, ke kterému se zpráva vztahuje">📍 Připnout k místu</button><button id="btnSend">Odeslat</button></div>
@@ -2558,7 +2563,7 @@ function kresli() {
   list.replaceChildren(); pins.replaceChildren(); pins3d.replaceChildren(); piny3d = [];
   if (!zpravy.length) list.append(el('div', 'msg', 'Zatím žádné připomínky. Napište první – můžete ji připnout ke konkrétní součástce.'));
   zpravy.forEach(z => {
-    const m = el('div', 'msg' + (z.vyreseno ? ' ok' : '')); m.dataset.id = z.id;
+    const m = el('div', 'msg' + (z.vyreseno ? ' ok' : '') + (z.jmeno === 'Mistr' ? ' mistr' : z.jmeno === 'Pavel' ? ' pavel' : '')); m.dataset.id = z.id;
     const h = el('div', 'h'); h.append(el('b', null, z.jmeno), el('span', null, cas(z.vytvoreno)));
     if (z.x != null) { const t = el('span', 'tag', (z.kde === '3d' ? '🧊 ' : '📍 ') + (z.soucastka || (z.kde === '3d' ? 'model' : 'místo'))); t.title = z.kde === '3d' ? 'ukázat v 3D modelu' : 'ukázat ve schématu'; t.onclick = () => naPin(z); h.append(t); }
     const r = el('button', 'res', z.vyreseno ? '↺ znovu otevřít' : '✓ vyřešeno');
@@ -2601,7 +2606,13 @@ async function nacti() {
 // ---- ovládání ----
 function otevri(v) { chat.classList.toggle('open', v); $('chatArrow').textContent = v ? '▾' : '▴'; odznak(); }
 $('chatHead').onclick = () => otevri(!chat.classList.contains('open'));
-$('chatName').value = ls('rc_jmeno') || '';
+// kdo píše: Mistr / Pavel (pamatuje se v prohlížeči); text jde psát až po výběru
+let kdo = ['Mistr', 'Pavel'].includes(ls('rc_jmeno')) ? ls('rc_jmeno') : '';
+function nastavKdo(k) { kdo = k; if (k) ls('rc_jmeno', k);
+  document.querySelectorAll('#kdo button').forEach(b => b.classList.toggle('on', b.dataset.kdo === k));
+  $('chatText').disabled = !k; $('chatText').placeholder = k ? `${k}: napište připomínku nebo dotaz… (Ctrl/⌘ + Enter = odeslat)` : 'Nejdřív vyberte, kdo píše.'; }
+document.querySelectorAll('#kdo button').forEach(b => b.onclick = () => { nastavKdo(b.dataset.kdo); $('chatText').focus(); });
+nastavKdo(kdo);
 function nastavPin(v) { pinMode = v; $('btnPin').classList.toggle('on', v); sch.classList.toggle('pinmode', v);
   $('btnPin').textContent = v ? 'Klikněte do modelu nebo schématu…' : '📍 Připnout k místu';
   ren.domElement.style.cursor = v ? 'crosshair' : ''; }
@@ -2629,8 +2640,8 @@ window.chatKlik3d = (cx, cy) => {
 };
 $('pinChip').querySelector('a').onclick = () => { novy = null; $('pinChip').style.display = 'none'; kresli(); };
 async function odesli() {
-  const jmeno = $('chatName').value.trim(), text = $('chatText').value.trim();
-  if (!jmeno) { $('chatName').focus(); stat.textContent = 'Napište prosím své jméno.'; return; }
+  const jmeno = kdo, text = $('chatText').value.trim();
+  if (!jmeno) { stat.textContent = 'Vyberte, kdo píše (Mistr / Pavel).'; return; }
   if (!text) { $('chatText').focus(); return; }
   ls('rc_jmeno', jmeno); $('btnSend').disabled = true; stat.textContent = 'Odesílám…';
   try { await api.pridat(Object.assign({ jmeno, text, kde: 'sch', soucastka: null, x: null, y: null, z: null, pohled: null }, novy || {}));
