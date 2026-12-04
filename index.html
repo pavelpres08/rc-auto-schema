@@ -46,7 +46,11 @@
  .msg .h{font-size:11.5px;color:#555;display:flex;gap:6px;align-items:center}.msg .h b{color:#111}
  .msg .t{white-space:pre-wrap;word-wrap:break-word;margin-top:2px}
  .tag{background:#e63946;color:#fff;border-radius:8px;padding:0 6px;font-size:11px;cursor:pointer}.msg.ok .tag{background:#8a939e}
- .res{margin-left:auto;border:0;background:none;color:#0b6e4f;cursor:pointer;font-size:11.5px;padding:0}
+ .res{margin-left:auto;display:flex;align-items:center;cursor:pointer}.res input{width:16px;height:16px;margin:0;cursor:pointer;accent-color:#0b6e4f}
+ .del{border:0;background:none;color:#999;cursor:pointer;font-size:15px;line-height:1;padding:0 2px}.del:hover{color:#c1121f}
+ .potvrd{margin-top:5px;padding:5px 7px;background:#fff;border:1px solid #f1b5b9;border-radius:6px;display:flex;gap:6px;align-items:center;font-size:12px}
+ .potvrd span{flex:1;color:#c1121f}.potvrd button{border:0;border-radius:5px;padding:3px 9px;cursor:pointer;font-size:12px}
+ .potvrd .ano{background:#c1121f;color:#fff}.potvrd .ne{background:#eef2f7;color:#111}
  #chatForm{border-top:1px solid #e3e7ec;padding:8px 10px;display:flex;flex-direction:column;gap:5px}
  #chatForm input,#chatForm textarea{font:inherit;border:1px solid #c9d2dc;border-radius:6px;padding:5px 7px;color:#111;background:#fff}
  #chatForm textarea{resize:vertical;min-height:44px}
@@ -2528,7 +2532,9 @@ const api = CFG ? {
   pridat: z => rpc('pripominky_pridat', { p_jmeno: z.jmeno, p_text: z.text, p_soucastka: z.soucastka, p_x: z.x, p_y: z.y,
     p_kde: z.kde, p_z: z.z, p_pohled: z.pohled }),
   vyresit: (id, v) => rpc('pripominky_vyresit', { p_id: id, p_stav: v }),
+  smazat: id => rpc('pripominky_smazat', { p_id: id }),
 } : {
+  smazat: async id => ls('rc_pripominky_demo', JSON.stringify(demo().filter(z => z.id !== id))),
   seznam: async () => demo(),
   pridat: async z => { const a = demo(); a.push(Object.assign({ id: (a.length ? a[a.length - 1].id : 0) + 1, vytvoreno: new Date().toISOString(), vyreseno: false }, z));
     ls('rc_pripominky_demo', JSON.stringify(a)); },
@@ -2566,9 +2572,18 @@ function kresli() {
     const m = el('div', 'msg' + (z.vyreseno ? ' ok' : '') + (z.jmeno === 'Mistr' ? ' mistr' : z.jmeno === 'Pavel' ? ' pavel' : '')); m.dataset.id = z.id;
     const h = el('div', 'h'); h.append(el('b', null, z.jmeno), el('span', null, cas(z.vytvoreno)));
     if (z.x != null) { const t = el('span', 'tag', (z.kde === '3d' ? '🧊 ' : '📍 ') + (z.soucastka || (z.kde === '3d' ? 'model' : 'místo'))); t.title = z.kde === '3d' ? 'ukázat v 3D modelu' : 'ukázat ve schématu'; t.onclick = () => naPin(z); h.append(t); }
-    const r = el('button', 'res', z.vyreseno ? '↺ znovu otevřít' : '✓ vyřešeno');
-    r.onclick = async () => { try { await api.vyresit(z.id, !z.vyreseno); await nacti(); } catch (e) { chyba(e); } };
-    h.append(r); m.append(h, el('div', 't', z.text)); list.append(m);
+    const r = el('label', 'res'), cb = el('input'); cb.type = 'checkbox'; cb.checked = z.vyreseno;
+    r.title = z.vyreseno ? 'Vyřešeno (odškrtnutím znovu otevřít)' : 'Označit jako vyřešené'; r.append(cb);
+    cb.onchange = async () => { try { await api.vyresit(z.id, cb.checked); await nacti(); } catch (e) { cb.checked = !cb.checked; chyba(e); } };
+    const x = el('button', 'del', '✕'); x.title = 'Smazat zprávu';
+    x.onclick = () => {   // potvrzení přímo ve zprávě
+      if (m.querySelector('.potvrd')) return;
+      const q = el('div', 'potvrd'), ano = el('button', 'ano', 'Smazat'), ne = el('button', 'ne', 'Zrušit');
+      q.append(el('span', null, 'Opravdu smazat tuto zprávu?'), ano, ne); m.append(q);
+      ne.onclick = () => q.remove();
+      ano.onclick = async () => { ano.disabled = true; try { await api.smazat(z.id); posledni = ''; await nacti(); } catch (e) { chyba(e); q.remove(); } };
+    };
+    h.append(r, x); m.append(h, el('div', 't', z.text)); list.append(m);
     if (z.x != null) { const p = el('div', 'pin' + (z.vyreseno ? ' ok' : '')); p.dataset.id = z.id;
       const b = el('b', null, (z.soucastka || (z.kde === '3d' ? '🧊' : '📍')) + ' · ' + z.jmeno.split(' ')[0]); b.title = z.text;
       b.onclick = () => { otevri(true); zvyrazni(z.id); }; p.append(b); pridejPin(p, z); }
